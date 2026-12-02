@@ -981,7 +981,7 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
         <select id="st-metric" onchange="statRender()"><option value="1">Tiêu thụ</option><option value="0">Mặt trời</option><option value="2">Sạc pin</option><option value="3">Xả pin</option><option value="4">Mua lưới</option><option value="5">Bán lưới</option></select>
         <input type="month" id="st-month" onchange="statRender()" aria-label="Tháng">
       </div>
-      <svg id="st-chart" viewBox="0 0 340 140" style="width:100%" role="img" aria-label="Biểu đồ điện năng"></svg>
+      <svg id="st-chart" viewBox="0 0 340 160" style="width:100%" role="img" aria-label="Biểu đồ điện năng"></svg>
       <p class="note" id="st-sum"></p>
     </div>
     <p class="note">Số liệu ngày/tháng/năm được ghi lại từ lúc nạp firmware có tính năng này; số "Tổng" đọc trực tiếp từ biến tần.</p>
@@ -1768,13 +1768,28 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
   setInterval(refreshChip, 10000);
 
   const SK = ['PV', 'Load', 'Charge', 'Discharge', 'Import', 'Export'], SN = ['Mặt trời', 'Tiêu thụ', 'Sạc pin', 'Xả pin', 'Mua lưới', 'Bán lưới'];
-  let hist = {}, tot = null;
+  let hist = {}, tot = null, liveDay = null, liveStatAt = 0;
+  // "Hôm nay" lấy trực tiếp từ /Inverter (cập nhật mỗi 2 giây) thay vì chờ /History (5 phút mới ghi 1 lần)
+  const LIVE_MAP = { PV: 'PvDay', Load: 'LoadDay', Charge: 'ChargeDay', Discharge: 'DischargeDay', Import: 'ImportDay', Export: 'ExportDay' };
+  function localKey(d) { d = d || new Date(); return '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
+  function liveDayVals() { return (liveDay && liveDay.k === localKey() && Date.now() - liveDay.at < 600000) ? liveDay.v : null; }
+  function dayVal(k) {                                  // số liệu 1 ngày; riêng hôm nay thì ưu tiên số trực tiếp
+    const lv = (k === localKey()) ? liveDayVals() : null;
+    return lv ? Object.assign({}, hist[k], lv) : hist[k];
+  }
+  function liveDayUpd(d) {
+    const v = {};
+    for (const k in LIVE_MAP) if (typeof d[LIVE_MAP[k]] === 'number') v[k] = d[LIVE_MAP[k]];
+    if (!Object.keys(v).length) return;
+    liveDay = { k: localKey(), at: Date.now(), v };
+    if (Date.now() - liveStatAt > 10000) { liveStatAt = Date.now(); statRender(); pvDayRender(); }
+  }
   // Sản lượng PV hôm nay (kWh) lấy từ /History theo khóa YYYYMMDD
-  function pvDayTxt() { const n = new Date(), h = hist['' + n.getFullYear() + p2(n.getMonth() + 1) + p2(n.getDate())]; return (h && typeof h.PV === 'number') ? h.PV.toFixed(1) + ' kWh' : '-- kWh'; }
+  function pvDayTxt() { const h = dayVal(localKey()); return (h && typeof h.PV === 'number') ? h.PV.toFixed(1) + ' kWh' : '-- kWh'; }
   function pvDayRender() { const s = pvDayTxt(); const el = byId('val-pvday'); if (el) el.textContent = s; }
   setInterval(pvDayRender, 30000);
   const E = (id) => byId(id), p2 = (n) => String(n).padStart(2, '0');
-  function sumPre(pre) { const o = [0, 0, 0, 0, 0, 0]; for (const k in hist) if (k.indexOf(pre) === 0) SK.forEach((m, i) => { o[i] += hist[k][m] || 0; }); return o; }
+  function sumPre(pre) { const o = [0, 0, 0, 0, 0, 0], ks = Object.keys(hist), tk = localKey(); if (liveDayVals() && ks.indexOf(tk) < 0) ks.push(tk); ks.forEach((k) => { if (k.indexOf(pre) === 0) { const h = dayVal(k); SK.forEach((m, i) => { o[i] += (h && h[m]) || 0; }); } }); return o; }
   function statCsv() {   // xuất toàn bộ /History (mỗi ngày một dòng); BOM để Excel đọc đúng tiếng Việt
     const days = Object.keys(hist).sort();
     if (!days.length) { toast('Chưa có số liệu để xuất'); return; }
@@ -1785,23 +1800,61 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   function statRender() {
-    const n = new Date(), y = '' + n.getFullYear(), m = p2(n.getMonth() + 1), td = hist[y + m + p2(n.getDate())];
+    const n = new Date(), y = '' + n.getFullYear(), m = p2(n.getMonth() + 1), tk = localKey(n), td = dayVal(tk);
     const rows = [['Hôm nay', td ? SK.map((k) => td[k] || 0) : null], ['Tháng này', sumPre(y + m)], ['Năm nay', sumPre(y)], ['Tổng', tot ? SK.map((k) => tot[k] || 0) : null]];
     E('st-table').innerHTML = '<tr><th></th>' + SN.map((x) => '<th>' + x + '</th>').join('') + '</tr>' +
       rows.map((r) => '<tr><td>' + r[0] + '</td>' + (r[1] ? r[1].map((v) => '<td>' + v.toFixed(1) + '</td>').join('') : '<td colspan="6">--</td>') + '</tr>').join('');
-    const mi = +E('st-metric').value, byDay = E('st-mode').value === 'd';
+
+    const mi = +E('st-metric').value, byDay = E('st-mode').value === 'd', key = SK[mi];
     if (!E('st-month').value) E('st-month').value = y + '-' + m;
-    const [Y, M] = E('st-month').value.split('-').map(Number), vals = [];
-    if (byDay) { for (let i = 1, nd = new Date(Y, M, 0).getDate(); i <= nd; i++) { const h = hist['' + Y + p2(M) + p2(i)]; vals.push(h ? (h[SK[mi]] || 0) : 0); } }
-    else { for (let i = 1; i <= 12; i++) vals.push(sumPre('' + Y + p2(i))[mi]); }
-    const mx = Math.max(...vals, 0.1), bw = 340 / vals.length; let g = '';
+    const [Y, M] = E('st-month').value.split('-').map(Number), vals = [], has = [];
+    if (byDay) {
+      for (let i = 1, nd = new Date(Y, M, 0).getDate(); i <= nd; i++) {
+        const h = dayVal('' + Y + p2(M) + p2(i)), ok = !!h && typeof h[key] === 'number';
+        vals.push(ok ? h[key] : 0); has.push(ok);
+      }
+    } else {
+      const cnt = new Array(13).fill(0), ks = Object.keys(hist);
+      if (liveDayVals() && ks.indexOf(tk) < 0) ks.push(tk);
+      ks.forEach((k) => { if (k.slice(0, 4) === '' + Y) { const h = dayVal(k); if (h && typeof h[key] === 'number') cnt[+k.slice(4, 6)]++; } });
+      for (let i = 1; i <= 12; i++) { vals.push(sumPre('' + Y + p2(i))[mi]); has.push(cnt[i] > 0); }
+    }
+
+    // Trục tung chia đẹp (bước 1 / 2 / 2,5 / 5 × 10^k), có đường kẻ và nhãn kWh
+    const mxv = Math.max(Math.max(...vals), 1), e10 = Math.pow(10, Math.floor(Math.log10(mxv / 4)));
+    let st = 10 * e10; for (const f of [1, 2, 2.5, 5, 10]) { if (Math.ceil(mxv / (f * e10)) <= 5) { st = f * e10; break; } }
+    const top = st * Math.ceil(mxv / st);
+    const W = 340, L = 30, R = 336, T = 14, B = 136, pw = R - L, ph = B - T, bw = pw / vals.length;
+    const yOf = (v) => B - (v / top) * ph;
+    let g = '';
+    for (let v = 0; v <= top + st / 1000; v += st) {
+      g += '<line x1="' + L + '" y1="' + yOf(v).toFixed(1) + '" x2="' + R + '" y2="' + yOf(v).toFixed(1) + '" stroke="var(--line)" stroke-width="' + (v === 0 ? '1' : '0.5') + '"' + (v === 0 ? '' : ' stroke-dasharray="3 3"') + '/>';
+      g += '<text x="' + (L - 4) + '" y="' + (yOf(v) + 3).toFixed(1) + '" text-anchor="end" font-size="8.5" fill="var(--muted)">' + (st < 1 ? v.toFixed(1) : Math.round(v * 10) / 10) + '</text>';
+    }
+    g += '<text x="2" y="9" font-size="8.5" fill="var(--muted)">kWh</text>';
+    const curIdx = (byDay ? (M === n.getMonth() + 1 && Y === n.getFullYear() ? n.getDate() : 0) : (Y === n.getFullYear() ? n.getMonth() + 1 : 0)) - 1;
+    const lab = byDay ? 'Ngày ' : 'Tháng ';
     vals.forEach((v, i) => {
-      const h = v / mx * 116;
-      g += '<rect x="' + (i * bw + 1) + '" y="' + (124 - h) + '" width="' + (bw - 2) + '" height="' + h + '" rx="2" fill="var(--pv)"><title>' + (i + 1) + ': ' + v.toFixed(1) + ' kWh</title></rect>';
-      if (vals.length < 13 || i % 5 === 4 || i === 0) g += '<text x="' + (i * bw + bw / 2) + '" y="137" text-anchor="middle" font-size="9" fill="var(--muted)">' + (i + 1) + '</text>';
+      const x = L + i * bw, cx = x + bw / 2, w = Math.max(1.5, bw * 0.7), tip = lab + (i + 1) + (byDay ? '/' + M : '') + ': ' + (has[i] ? v.toFixed(1) + ' kWh' : 'chưa có dữ liệu');
+      if (has[i]) {
+        const h = Math.max(v > 0 ? 1 : 0, (v / top) * ph);
+        g += '<rect x="' + (cx - w / 2).toFixed(1) + '" y="' + (B - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="var(--pv)"' + (i === curIdx ? ' stroke="var(--ink)" stroke-width="1"' : '') + '/>';
+        if (vals.length <= 12 && v > 0) g += '<text x="' + cx.toFixed(1) + '" y="' + (B - h - 3).toFixed(1) + '" text-anchor="middle" font-size="8" fill="var(--ink)">' + (v >= 100 ? Math.round(v) : v.toFixed(1)) + '</text>';
+      } else {
+        g += '<line x1="' + (cx - w / 2).toFixed(1) + '" y1="' + (B - 2) + '" x2="' + (cx + w / 2).toFixed(1) + '" y2="' + (B - 2) + '" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2 2" opacity="0.7"/>';
+      }
+      g += '<rect x="' + x.toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + ph + '" fill="transparent"><title>' + tip + '</title></rect>';
+      if (vals.length < 13 || i % 5 === 4 || i === 0) g += '<text x="' + cx.toFixed(1) + '" y="' + (B + 12) + '" text-anchor="middle" font-size="9" fill="var(--muted)"' + (i === curIdx ? ' font-weight="700"' : '') + '>' + (i + 1) + '</text>';
     });
     E('st-chart').innerHTML = g;
-    E('st-sum').textContent = SN[mi] + ' ' + (byDay ? 'tháng ' + M + '/' + Y : 'năm ' + Y) + ': ' + vals.reduce((a, b) => a + b, 0).toFixed(1) + ' kWh';
+
+    const got = vals.filter((v, i) => has[i]), sum = got.reduce((a, b) => a + b, 0), miss = vals.length - got.length, unit = byDay ? 'ngày' : 'tháng';
+    let imax = -1; vals.forEach((v, i) => { if (has[i] && (imax < 0 || v > vals[imax])) imax = i; });
+    const first = Object.keys(hist).sort()[0];
+    E('st-sum').textContent = SN[mi] + ' ' + (byDay ? 'tháng ' + M + '/' + Y : 'năm ' + Y) + ': ' + sum.toFixed(1) + ' kWh' +
+      (got.length ? ' · TB ' + (sum / got.length).toFixed(1) + ' kWh/' + unit + ' · cao nhất ' + unit + ' ' + (imax + 1) + ': ' + vals[imax].toFixed(1) : '') +
+      (miss ? ' · ' + miss + ' ' + unit + ' chưa có dữ liệu (nét đứt, không tính vào trung bình)' : '') +
+      (first ? ' · Ghi nhận từ ' + first.slice(6, 8) + '/' + first.slice(4, 6) + '/' + first.slice(0, 4) : '');
   }
 
   // ===== /History: chỉ nghe HIST_LIVE_DAYS ngày gần nhất; các ngày cũ đọc 1 lần rồi nhớ trong máy =====
@@ -1844,12 +1897,21 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
     ref.on('value', cb, er);
     if (path === '/Inverter') pausables.push({ ref, cb, er, on: true });
   }
+  // Tab bị ẩn: ngắt luồng 2 giây (tiết kiệm băng thông Firebase) nhưng vẫn lấy 1 mẫu / 30 giây
+  // để biểu đồ "Công suất hôm nay" không bị đứt quãng khi người dùng chuyển app / tắt màn hình.
+  const BG_POLL_MS = 30000;
   function pauseLive() {
     if (!document.hidden || PIP.active || document.pictureInPictureElement || (PIP.win && !PIP.win.closed) || LX.isOn()) return;
-    pausables.forEach((p) => { if (p.on) { p.ref.off('value', p.cb); p.on = false; } });
+    pausables.forEach((p) => {
+      if (p.on) { p.ref.off('value', p.cb); p.on = false; }
+      if (!p.poll) p.poll = setInterval(() => { p.ref.once('value').then(p.cb).catch(p.er); }, BG_POLL_MS);
+    });
   }
   function resumeLive() {
-    pausables.forEach((p) => { if (!p.on) { p.ref.on('value', p.cb, p.er); p.on = true; } });
+    pausables.forEach((p) => {
+      if (p.poll) { clearInterval(p.poll); p.poll = 0; }
+      if (!p.on) { p.ref.on('value', p.cb, p.er); p.on = true; }
+    });
   }
   document.addEventListener('visibilitychange', () => {
     document.body.classList.toggle('bg-idle', !!document.hidden);
@@ -1858,6 +1920,10 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
   });
 
   // ===== BIỂU ĐỒ CÔNG SUẤT HÔM NAY THEO THỜI GIAN THỰC =====
+  // - Không ghi gì lên Realtime Database: chỉ đọc /Inverter (đã có sẵn), điểm vẽ lưu ngay trong trình duyệt (localStorage).
+  // - Trục thời gian cố định 00:00 → 24:00 của hôm nay, nên vị trí mỗi điểm luôn đúng giờ.
+  // - Khoảng thời gian không có dữ liệu (web đóng / mạch mất kết nối) được ngắt nét và tô xám,
+  //   không nối thẳng một đường giả giữa hai điểm cách xa nhau.
   const RTChart = (function () {
     const PREFIX = 'lx_rt_';
     const SERIES = [
@@ -1867,15 +1933,23 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       { k: 'load', name: 'Tiêu thụ', c: '#f59e0b', u: 'W' },
       { k: 'soc',  name: 'SOC',      c: '#a855f7', u: '%' }
     ];
+    const STEP = 25;        // giây: khoảng cách tối thiểu giữa 2 điểm lưu (mục tiêu 30 giây)
+    const GAP = 150;        // giây: cách nhau hơn mức này = đứt quãng, không nối nét
+    const GAP_SHOW = 300;   // giây: khoảng trống từ mức này mới tô xám và tính vào "thiếu dữ liệu"
+    const MAXPTS = 3000;
     const hidden = {};
-    let dayKey = '', pts = [], lastPush = 0, hoverIdx = -1;
+    let dayKey = '', pts = [], lastPush = 0, hoverIdx = -1, lastTs = 0, lastTsAt = 0;
 
+    const nowSec = () => Math.floor(Date.now() / 1000);
     function todayKey(ms) {
       const d = new Date(ms || Date.now());
       return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate());
     }
+    function dayStart(k) { return new Date(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)).getTime() / 1000; }
+    function dayEnd(k) { return new Date(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8) + 1).getTime() / 1000; }
     function fmtDate(k) { return k ? k.slice(6, 8) + '/' + k.slice(4, 6) + '/' + k.slice(0, 4) : '--'; }
     function fmtHM(sec) { const d = new Date(sec * 1000); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+    function fmtDur(sec) { const m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' giờ ' + (m % 60 ? p2(m % 60) + ' phút' : '') : m + ' phút'; }
 
     function load(k) {
       dayKey = k;
@@ -1887,6 +1961,9 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
         pts = JSON.parse(localStorage.getItem(PREFIX + k) || '[]');
         if (!Array.isArray(pts)) pts = [];
       } catch (e) { pts = []; }
+      const ds = dayStart(k), de = dayEnd(k);
+      // làm sạch: chỉ giữ điểm hợp lệ nằm trong ngày, sắp theo thời gian
+      pts = pts.filter((p) => p && isFinite(p.t) && p.t >= ds && p.t < de).sort((x, y) => x.t - y.t);
       lastPush = pts.length ? pts[pts.length - 1].t : 0;
     }
 
@@ -1895,20 +1972,27 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
     }
 
     function push(d) {
-      const ts = d.ts || Math.floor(Date.now() / 1000);
-      const k = todayKey(ts * 1000);
-      if (k !== dayKey) load(k);
-      if (pts.length && ts - lastPush < 30) return;
+      const now = nowSec();
+      // Mạch ngừng cập nhật (ts không đổi) thì không ghi tiếp, tránh vẽ đường phẳng giả.
+      // Lần nhận đầu tiên chỉ ghi nhớ ts: có thể là số cũ còn lưu trên Firebase lúc mạch đang offline.
+      if (d.ts) {
+        if (!lastTs) { lastTs = d.ts; lastTsAt = now; return; }
+        if (d.ts !== lastTs) { lastTs = d.ts; lastTsAt = now; }
+        else if (now - lastTsAt > 90) return;
+      }
+      const k = todayKey(now * 1000);
+      if (k !== dayKey) { load(k); hoverIdx = -1; }
+      if (pts.length && now - lastPush < STEP) return;
       pts.push({
-        t: ts,
+        t: now,                 // giờ nhận thực tế trên máy này (không phụ thuộc đồng hồ của mạch)
         pv: Math.round(d.pv || 0),
         bat: Math.round((d.charge || 0) - (d.discharge || 0)),
         grid: Math.round((d.gridIn || 0) - (d.gridOut || 0)),
         load: Math.round(d.load || 0),
         soc: Math.round(d.soc || 0)
       });
-      if (pts.length > 2880) pts.shift();
-      lastPush = ts;
+      if (pts.length > MAXPTS) pts.shift();
+      lastPush = now;
       save();
       render();
     }
@@ -1917,6 +2001,17 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       if (!confirm('Xoá dữ liệu biểu đồ thời gian thực hôm nay trên trình duyệt này?')) return;
       pts = []; lastPush = 0; hoverIdx = -1;
       save(); render();
+    }
+
+    // Chia thành các đoạn liên tục (khoảng cách giữa 2 điểm liền nhau <= GAP)
+    function segments() {
+      const out = []; let cur = [];
+      pts.forEach((p, i) => {
+        if (i && p.t - pts[i - 1].t > GAP) { out.push(cur); cur = []; }
+        cur.push(p);
+      });
+      if (cur.length) out.push(cur);
+      return out;
     }
 
     function render() {
@@ -1929,6 +2024,8 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
 
       const W = 360, H = 190, L = 40, R = 330, T = 12, B = 164;
       const pw = R - L, ph = B - T;
+      const ds = dayStart(dayKey), de = dayEnd(dayKey), now = nowSec();
+      const isToday = dayKey === todayKey();
 
       if (!pts.length) {
         svg.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" font-size="11.5" fill="var(--muted)">Chưa có điểm dữ liệu hôm nay (tự động ghi mỗi 30 giây)</text>';
@@ -1946,12 +2043,24 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       const stepW = maxW <= 1500 ? 750 : (maxW <= 3000 ? 1500 : (maxW <= 6000 ? 3000 : 6000));
       const limW = stepW * 2;
 
-      const tMin = pts[0].t, tMax = Math.max(pts[pts.length - 1].t, tMin + 60);
-      const xOf = (t) => L + ((t - tMin) / (tMax - tMin)) * pw;
+      const xOf = (t) => L + ((t - ds) / (de - ds)) * pw;      // trục cố định 00:00 → 24:00
       const yW = (v) => T + ((limW - v) / (limW * 2)) * ph;
       const yS = (v) => B - (Math.max(0, Math.min(100, v)) / 100) * ph;
 
       let out = '';
+
+      // Vùng không có dữ liệu (từ đầu ngày tới điểm đầu, giữa các đoạn, và từ điểm cuối tới hiện tại)
+      let missing = 0;
+      const shade = (t1, t2) => {
+        if (t2 - t1 < GAP_SHOW) return;
+        missing += t2 - t1;
+        out += '<rect x="' + xOf(t1).toFixed(1) + '" y="' + T + '" width="' + Math.max(0.8, xOf(t2) - xOf(t1)).toFixed(1) + '" height="' + ph + '" fill="var(--muted)" opacity="0.13"/>';
+      };
+      const endT = isToday ? Math.min(now, de) : de;
+      shade(ds, pts[0].t);
+      for (let i = 1; i < pts.length; i++) shade(pts[i - 1].t, pts[i].t);
+      shade(pts[pts.length - 1].t, endT);
+
       [limW, stepW, 0, -stepW, -limW].forEach((wv, idx) => {
         const y = yW(wv), socLab = 100 - idx * 25;
         out += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + R + '" y2="' + y.toFixed(1) + '" stroke="var(--line)" stroke-width="' + (wv === 0 ? '1.1' : '0.6') + '" stroke-dasharray="' + (wv === 0 ? '' : '3 3') + '"/>';
@@ -1959,17 +2068,24 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
         out += '<text x="' + (R + 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="start" font-size="8.5" fill="var(--muted)">' + socLab + '%</text>';
       });
 
-      const ticks = 4;
-      for (let i = 0; i <= ticks; i++) {
-        const tt = tMin + ((tMax - tMin) * i) / ticks;
-        const xx = xOf(tt);
-        out += '<text x="' + xx.toFixed(1) + '" y="' + (B + 14) + '" text-anchor="middle" font-size="8.5" fill="var(--muted)">' + fmtHM(tt) + '</text>';
+      for (let h = 0; h <= 24; h += 4) {
+        const xx = L + (h / 24) * pw;
+        out += '<line x1="' + xx.toFixed(1) + '" y1="' + T + '" x2="' + xx.toFixed(1) + '" y2="' + B + '" stroke="var(--line)" stroke-width="0.4" stroke-dasharray="2 4"/>';
+        out += '<text x="' + xx.toFixed(1) + '" y="' + (B + 14) + '" text-anchor="' + (h === 0 ? 'start' : (h === 24 ? 'end' : 'middle')) + '" font-size="8.5" fill="var(--muted)">' + p2(h) + ':00</text>';
       }
 
+      const segs = segments();
       SERIES.forEach((s) => {
         if (hidden[s.k]) return;
-        const d = pts.map((p, i) => (i ? 'L' : 'M') + xOf(p.t).toFixed(1) + ' ' + (s.k === 'soc' ? yS(p.soc) : yW(p[s.k])).toFixed(1)).join(' ');
-        out += '<path d="' + d + '" fill="none" stroke="' + s.c + '" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>';
+        const yv = (p) => (s.k === 'soc' ? yS(p.soc) : yW(p[s.k])).toFixed(1);
+        segs.forEach((sg) => {
+          if (sg.length === 1) {
+            out += '<circle cx="' + xOf(sg[0].t).toFixed(1) + '" cy="' + yv(sg[0]) + '" r="1.6" fill="' + s.c + '"/>';
+            return;
+          }
+          const d = sg.map((p, i) => (i ? 'L' : 'M') + xOf(p.t).toFixed(1) + ' ' + yv(p)).join(' ');
+          out += '<path d="' + d + '" fill="none" stroke="' + s.c + '" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>';
+        });
       });
 
       if (hoverIdx >= 0 && hoverIdx < pts.length) {
@@ -1983,7 +2099,8 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       }
 
       svg.innerHTML = out;
-      if (infoEl) infoEl.textContent = pts.length + ' mẫu · Cập nhật ' + fmtHM(pts[pts.length - 1].t);
+      if (infoEl) infoEl.textContent = pts.length + ' mẫu · Cập nhật ' + fmtHM(pts[pts.length - 1].t) +
+        (missing >= GAP_SHOW ? ' · Thiếu ' + fmtDur(missing) + ' (vùng xám: web đóng / mạch mất kết nối)' : '');
     }
 
     function showTip(clientX) {
@@ -1992,16 +2109,24 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       const rect = svg.getBoundingClientRect();
       const vx = ((clientX - rect.left) / rect.width) * 360;
       const ratio = Math.max(0, Math.min(1, (vx - 40) / 290));
-      const tTarget = pts[0].t + ratio * Math.max(60, pts[pts.length - 1].t - pts[0].t);
+      const ds = dayStart(dayKey), de = dayEnd(dayKey);
+      const tTarget = ds + ratio * (de - ds);
       let best = 0, bestD = Infinity;
       pts.forEach((p, i) => { const df = Math.abs(p.t - tTarget); if (df < bestD) { bestD = df; best = i; } });
+      tip.style.left = (ratio > 0.55 ? '8px' : 'auto');
+      tip.style.right = (ratio > 0.55 ? 'auto' : '8px');
+      if (bestD > GAP) {   // con trỏ nằm trong vùng không có dữ liệu
+        hoverIdx = -1;
+        tip.innerHTML = '<b>' + fmtHM(tTarget) + '</b><br>Không có dữ liệu';
+        tip.hidden = false;
+        render();
+        return;
+      }
       hoverIdx = best;
       const p = pts[best];
       tip.innerHTML = '<b>' + fmtHM(p.t) + '</b><br>' +
         SERIES.filter((s) => !hidden[s.k]).map((s) => '<span style="color:' + s.c + '">●</span> ' + s.name + ': <b>' + p[s.k] + ' ' + s.u + '</b>').join('<br>');
       tip.hidden = false;
-      tip.style.left = (ratio > 0.55 ? '8px' : 'auto');
-      tip.style.right = (ratio > 0.55 ? 'auto' : '8px');
       render();
     }
 
@@ -2031,6 +2156,14 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       load(todayKey());
       render();
     });
+
+    // Qua nửa đêm sang ngày mới (kể cả khi chưa có dữ liệu mới) và cập nhật vùng "thiếu dữ liệu" mỗi phút
+    setInterval(() => {
+      if (document.hidden) return;
+      if (dayKey && dayKey !== todayKey()) { load(todayKey()); hoverIdx = -1; }
+      render();
+    }, 60000);
+    window.addEventListener('pagehide', save);
 
     return { push, render, clear };
   })();
@@ -2086,6 +2219,7 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
         faults: data.Faults ? String(data.Faults) : ''
       });
       try { RTChart.push({ ts: data.ts, pv, load, soc, charge, discharge, gridIn, gridOut }); } catch (e) {}
+      try { liveDayUpd(data); } catch (e) {}
 
       try { invSync(data); } catch (e) {}
       try { devWhy = { BNNong1: [data.Dev1Why | 0, data.Dev1Lock | 0], BNNong2: [data.Dev2Why | 0, data.Dev2Lock | 0] }; devNote('BNNong1'); devNote('BNNong2'); } catch (e) {}
