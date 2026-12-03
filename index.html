@@ -334,12 +334,9 @@ button.chip{border:0;cursor:pointer;color:var(--ink);font-family:inherit}
 #snd-btn.on{background:var(--bat);color:#fff}
 #snd-btn.on .s-on{display:inline}
 #snd-btn.on .s-off{display:none}
-#snd-vol{display:none;width:72px;height:24px;margin:0;accent-color:var(--bat)}
-#snd-btn.on~#snd-vol{display:block}
 #snd-btn .s-hint{display:none;font-size:11.5px;margin-left:6px}
 #snd-btn.wait{background:var(--pv);color:#fff;animation:sndwait 1.4s ease-in-out infinite}
 #snd-btn.wait .s-hint{display:inline}
-#snd-btn.wait~#snd-vol{display:none}
 @keyframes sndwait{50%{opacity:.65}}
 
 /* ===== CO GIÃN MỌI MÀN HÌNH ===== */
@@ -634,7 +631,7 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
   </div>
     <div class="hr"><div class="zoom-ctl" role="group" aria-label="Phóng to thu nhỏ tab Sơ đồ"><button type="button" onclick="ZM.step(-1)" aria-label="Thu nhỏ" title="Thu nhỏ tab Sơ đồ (−2%)">−</button><button type="button" class="z-val" id="zm-val" onclick="ZM.reset()" title="Bấm để đặt lại 100%">100%</button><button type="button" onclick="ZM.step(1)" aria-label="Phóng to" title="Phóng to tab Sơ đồ (+2%)">+</button></div><div class="hr1"><div class="chip" id="chip"><i></i><span id="chip-t">Đang kết nối</span></div></div>
 <div class="hr2"><div class="chip no" id="wifi" title="Sóng WiFi của mạch"><svg class="wf" viewBox="0 0 24 20" aria-hidden="true"><path class="a" d="M8.46 13.46A5 5 0 0 1 15.54 13.46"/><path class="a" d="M5.28 10.28A9.5 9.5 0 0 1 18.72 10.28"/><path class="a" d="M2.1 7.1A14 14 0 0 1 21.9 7.1"/><circle class="d" cx="12" cy="17" r="1.9"/></svg></div>
-<button type="button" class="chip" id="snd-btn" onclick="LX.toggle()" aria-label="Bật/tắt âm thanh trên trang web" aria-pressed="false" title="Bật/tắt âm thanh trên trang web này"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="s-on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="s-off" d="M17 9l5 6M22 9l-5 6"/></svg><span class="s-hint">Chạm để bật âm thanh</span></button><input type="range" id="snd-vol" min="0" max="100" step="5" value="70" aria-label="Âm lượng âm thanh trên web" title="Âm lượng âm thanh trên web" oninput="LX.vol(this.value)"></div></div>
+<button type="button" class="chip" id="snd-btn" onclick="LX.toggle()" aria-label="Bật/tắt âm thanh trên trang web" aria-pressed="false" title="Bật/tắt âm thanh trên trang web này"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="s-on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="s-off" d="M17 9l5 6M22 9l-5 6"/></svg><span class="s-hint">Chạm để bật âm thanh</span></button></div></div>
   </header>
 
   <!-- THANH TAB CON CỦA CÀI ĐẶT (chỉ hiện khi đang ở Cài đặt) -->
@@ -1006,8 +1003,8 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
 
 <script>
 var LX=(function(){
-var KEY='lx_web_snd',VK='lx_web_vol',VOL=70,on=false,ctx=null,S={},armLow=true,armFull=true,armWifi=true,lostSaid=false,lastLow=0,lastWifi=0;
-try{on=localStorage.getItem(KEY)==='1';var sv=parseInt(localStorage.getItem(VK));if(sv>=0&&sv<=100)VOL=sv;}catch(e){}
+var KEY='lx_web_snd',VOL=100,on=false,ctx=null,S={},armLow=true,armFull=true,armWifi=true,lostSaid=false,lastLow=0,lastWifi=0;
+try{on=localStorage.getItem(KEY)==='1';}catch(e){}
 function el(i){return document.getElementById(i);}
 function ac(){try{if(!ctx){var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;ctx=new C();try{ctx.onstatechange=paint;}catch(e){}try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}if(ctx.state!=='running'){try{var rp=ctx.resume();if(rp&&rp.then)rp.then(paint,paint);}catch(e){}}return ctx;}catch(e){return null;}}
 function tone(f,t0,d,v){var c=ac();if(!c)return;var o=c.createOscillator(),g=c.createGain(),s=c.currentTime+t0;o.type='sine';o.frequency.value=f;
@@ -1032,7 +1029,7 @@ lost:function(){beeps(2,440);say('Mất kết nối với mạch',600);},
 test:function(){up(880,1175);say('Âm thanh trên web đã bật',420);}};
 function play(id){if(on&&SND[id])SND[id]();}
 function pending(){return on&&(!ctx||ctx.state!=='running');}
-function paint(){var b=el('snd-btn');if(!b)return;var r=el('snd-vol');if(r)r.value=VOL;var w=pending();b.classList.toggle('on',on);b.classList.toggle('wait',w);b.setAttribute('aria-pressed',on?'true':'false');b.title=w?'Trình duyệt đang chặn âm thanh - chạm để bật':'Bật/tắt âm thanh trên trang web này';}
+function paint(){var b=el('snd-btn');if(!b)return;var w=pending();b.classList.toggle('on',on);b.classList.toggle('wait',w);b.setAttribute('aria-pressed',on?'true':'false');b.title=w?'Trình duyệt đang chặn âm thanh - chạm để bật':'Bật/tắt âm thanh trên trang web này';}
 function toggle(){if(pending()){ac();SND.test();paint();return;}on=!on;try{localStorage.setItem(KEY,on?'1':'0');}catch(e){}paint();if(on){ac();SND.test();}else{try{window.speechSynthesis&&window.speechSynthesis.cancel();}catch(e){}}}
 function wifi(r){var c=el('wifi');if(!c)return;r=Number(r);var ok=isFinite(r)&&r<0,n=!ok?0:(r>=-60?3:(r>=-72?2:(r>=-82?1:0)));
 var as=c.querySelectorAll('.a'),d=c.querySelector('.d'),i;for(i=0;i<as.length;i++)as[i].setAttribute('class',i<n?'a on':'a');if(d)d.setAttribute('class',ok?'d on':'d');
@@ -1050,7 +1047,6 @@ if(p.soc!==undefined&&p.soc!==null&&S.soc!==undefined){var s=S.soc;
 if(s>=100&&armFull){armFull=false;play('full');}else if(s<=95)armFull=true;}
 if(p.rssi!==undefined&&p.rssi!==null){var r=Number(p.rssi),n2=Date.now();
 if(isFinite(r)&&r<0){if(r<=-80){if(armWifi||n2-lastWifi>1800000){armWifi=false;lastWifi=n2;play('wifi');}}else if(r>-72)armWifi=true;}}}
-function vol(v){VOL=Math.max(0,Math.min(100,parseInt(v)||0));try{localStorage.setItem(VK,String(VOL));}catch(e){}}
 function vtest(){}
 function lost(){if(lostSaid)return;lostSaid=true;play('lost');}
 function ok(){lostSaid=false;}
@@ -1059,7 +1055,7 @@ function unlock(ev){ac();paint();var t=ev&&ev.type;if(t!=='click'&&t!=='touchend
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&ctx&&ctx.state!=='running'){ac();paint();}});
 if(on)ac();
 paint();
-return {vol:vol,toggle:toggle,wifi:wifi,feed:feed,lost:lost,ok:ok,isOn:function(){return on;}};})();
+return {toggle:toggle,wifi:wifi,feed:feed,lost:lost,ok:ok,isOn:function(){return on;}};})();
 </script>
 <script>
   const lastCtl = {}; let devWhy = {};
