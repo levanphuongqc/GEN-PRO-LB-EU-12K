@@ -371,6 +371,10 @@ html,body{overflow-x:clip}
 .zoom-ctl button:active{transform:scale(.9)}
 .zoom-ctl .z-val{font-size:clamp(10.5px,2.8vw,12px);font-weight:700;color:var(--muted);min-width:38px;padding:0 4px}
 .zoom-ctl .z-val:hover{color:var(--ink)}
+/* Một hàng ngoài bảng, thứ tự: zoom, wifi, trực tuyến, loa */
+.hr{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
+.hr1,.hr2{display:contents}
+.hr .zoom-ctl{order:0}.hr #wifi{order:1}.hr #chip{order:2}.hr #snd-btn{order:3}
 
 
 /* ===== DÒNG TRẠNG THÁI ĐIỀU KHIỂN TẢI  ===== */
@@ -628,7 +632,7 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
     <h1 id="brand-name">Lê Văn Phương</h1>
     <p>Lux GEN PRO-LB-EU 12K</p>
   </div>
-    <div class="hr"><div class="hr1"><div class="zoom-ctl" role="group" aria-label="Phóng to thu nhỏ giao diện"><button type="button" onclick="ZM.step(-1)" aria-label="Thu nhỏ" title="Thu nhỏ (−1%)">−</button><button type="button" class="z-val" id="zm-val" onclick="ZM.reset()" title="Bấm để đặt lại 100%">100%</button><button type="button" onclick="ZM.step(1)" aria-label="Phóng to" title="Phóng to (+1%)">+</button></div><div class="chip" id="chip"><i></i><span id="chip-t">Đang kết nối</span></div></div>
+    <div class="hr"><div class="zoom-ctl" role="group" aria-label="Phóng to thu nhỏ tab Sơ đồ"><button type="button" onclick="ZM.step(-1)" aria-label="Thu nhỏ" title="Thu nhỏ tab Sơ đồ (−2%)">−</button><button type="button" class="z-val" id="zm-val" onclick="ZM.reset()" title="Bấm để đặt lại 100%">100%</button><button type="button" onclick="ZM.step(1)" aria-label="Phóng to" title="Phóng to tab Sơ đồ (+2%)">+</button></div><div class="hr1"><div class="chip" id="chip"><i></i><span id="chip-t">Đang kết nối</span></div></div>
 <div class="hr2"><div class="chip no" id="wifi" title="Sóng WiFi của mạch"><svg class="wf" viewBox="0 0 24 20" aria-hidden="true"><path class="a" d="M8.46 13.46A5 5 0 0 1 15.54 13.46"/><path class="a" d="M5.28 10.28A9.5 9.5 0 0 1 18.72 10.28"/><path class="a" d="M2.1 7.1A14 14 0 0 1 21.9 7.1"/><circle class="d" cx="12" cy="17" r="1.9"/></svg></div>
 <button type="button" class="chip" id="snd-btn" onclick="LX.toggle()" aria-label="Bật/tắt âm thanh trên trang web" aria-pressed="false" title="Bật/tắt âm thanh trên trang web này"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="s-on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="s-off" d="M17 9l5 6M22 9l-5 6"/></svg><span class="s-hint">Chạm để bật âm thanh</span></button><input type="range" id="snd-vol" min="0" max="100" step="5" value="70" aria-label="Âm lượng âm thanh trên web" title="Âm lượng âm thanh trên web" oninput="LX.vol(this.value)"></div></div>
   </header>
@@ -1669,42 +1673,31 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
   })();
 
 
-  // ===== PHÓNG TO / THU NHỎ & GHI NHỚ VỊ TRÍ ĐÃ CHỈNH =====
+  // ===== PHÓNG TO / THU NHỎ TAB SƠ ĐỒ & GHI NHỚ VỊ TRÍ ĐÃ CHỈNH =====
   const ZM = (function () {
-    const ZKEY = 'lx_ui_zoom', YKEY = 'lx_ui_scroll_y';
-    const MIN = 50, MAX = 150;
-    let z = 100, restoredScroll = false, saveT = 0;
-
-    try {
-      const sv = parseInt(localStorage.getItem(ZKEY), 10);
-      if (isFinite(sv) && sv >= MIN && sv <= MAX) z = sv;
-    } catch (e) {}
-
-    function apply() {
-      if (window.CSS && CSS.supports && CSS.supports('zoom', '1.1')) {
-        document.documentElement.style.zoom = (z / 100).toFixed(2);
-      } else {
-        document.documentElement.style.fontSize = z + '%';
-      }
-      const el = document.getElementById('zm-val');
-      if (el) el.textContent = z + '%';
-    }
-
-    function set(val, save) {
-      z = Math.max(MIN, Math.min(MAX, Math.round(val)));
-      apply();
-      if (save !== false) {
-        try { localStorage.setItem(ZKEY, String(z)); } catch (e) {}
-      }
-    }
-
-    function step(delta) { set(z + delta, true); }
+    let restoredScroll = false, saveT = 0;
+    var YKEY='lx_ui_scroll_y';
+    var ZKEY='lx_tab_zoom',MIN=50,MAX=200,STEP=2,z=100,wrap=null;
+    try{var sv=parseInt(localStorage.getItem(ZKEY),10);if(isFinite(sv)&&sv>=MIN&&sv<=MAX)z=sv;}catch(e){}
+    function label(){var e=document.getElementById('zm-val');if(e)e.textContent=z+'%';}
+    function init(){
+    if(wrap)return true;
+    var t=document.getElementById('tab0');if(!t)return false;
+    wrap=document.createElement('div');wrap.className='tab-zoom';
+    while(t.firstChild)wrap.appendChild(t.firstChild);
+    t.appendChild(wrap);
+    return true;}
+    function apply(){
+    label();if(!init())return;
+    if(window.CSS&&CSS.supports&&CSS.supports('zoom','1.1')){wrap.style.zoom=z===100?'':(z/100).toFixed(2);}
+    else{wrap.style.transform=z===100?'':'scale('+(z/100)+')';wrap.style.transformOrigin='top center';}}
+    function set(v,save){z=Math.max(MIN,Math.min(MAX,Math.round(v)));apply();
+    if(save!==false){try{localStorage.setItem(ZKEY,String(z));}catch(e){}}}
+    function step(d){set(z+d*STEP,true);}
 
     function reset() {
       set(100, true);
-      try { localStorage.setItem(YKEY, '0'); } catch (e) {}
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      if (typeof toast === 'function') toast('Đã đặt lại tỷ lệ 100%');
+      if (typeof toast === 'function') toast('Đã đặt lại tab Sơ đồ 100%');
     }
 
     function saveScroll() {
