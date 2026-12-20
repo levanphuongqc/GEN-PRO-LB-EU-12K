@@ -778,6 +778,12 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
         <div><div class="t">Đèn phòng tắm 1 và Bình nước nóng 1</div><div class="d">Đèn bật thì tắt bình nước nóng 1, đèn tắt thì bật bình nước nóng 1</div></div>
         <label class="switch"><input type="checkbox" id="link_light" aria-label="Liên động đèn phòng tắm 1" checked><span></span></label>
       </div>
+      <div class="row">
+        <div><div class="t">Hẹn giờ liên động</div><div class="d">Chỉ liên động trong khung giờ này, ngoài khung đèn và bình chạy độc lập</div></div>
+        <label class="switch"><input type="checkbox" id="lt_en" aria-label="Hẹn giờ liên động đèn phòng tắm 1"><span></span></label>
+      </div>
+      <div class="field"><label for="lt_on">Giờ bắt đầu</label><div class="num tm"><input type="time" id="lt_on"></div></div>
+      <div class="field"><label for="lt_off">Giờ kết thúc</label><div class="num tm"><input type="time" id="lt_off"></div></div>
     </div>
 
     <div class="group">
@@ -2038,6 +2044,9 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       if (data.lkbn !== undefined) document.getElementById('link_light').checked = parseInt(data.lkbn) === 1;
       if (data.prio !== undefined) document.getElementById('prio').value = (parseInt(data.prio) === 2) ? '2' : '1';
       const hm = (m) => { m = parseInt(m); if (isNaN(m) || m < 0 || m > 1439) return ''; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+      if (data.lten !== undefined) document.getElementById('lt_en').checked = parseInt(data.lten) === 1;
+      if (data.lton !== undefined) document.getElementById('lt_on').value = hm(data.lton);
+      if (data.ltoff !== undefined) document.getElementById('lt_off').value = hm(data.ltoff);
       if (data.snd !== undefined) document.getElementById('snd_en').checked = parseInt(data.snd) === 1;
       if (data.snda !== undefined) document.getElementById('snd_auto').checked = parseInt(data.snda) === 1;
       if (data.voice !== undefined) document.getElementById('snd_voice').value = (parseInt(data.voice) === 1) ? '1' : '0';
@@ -2145,6 +2154,9 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       if (en && (on < 0 || off < 0 || on === off)) { toast('Bình nước nóng ' + p[1] + ': cần đặt giờ bật và giờ tắt khác nhau'); return; }
       sch[p + 'en'] = en ? 1 : 0; sch[p + 'on'] = on; sch[p + 'off'] = off;
     }
+    const ltEn = document.getElementById('lt_en').checked;
+    const ltOn = tmin('lt_on'), ltOff = tmin('lt_off');
+    if (ltEn && (ltOn < 0 || ltOff < 0 || ltOn === ltOff)) { toast('Liên động đèn phòng tắm 1: cần đặt giờ bắt đầu và giờ kết thúc khác nhau'); return; }
     const config = {
       onH: nv('auto_on_h', 7, 0, 23),
       offH: nv('auto_off_h', 18, 0, 23),
@@ -2156,6 +2168,7 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       b2soc: nv('b2_soc', 0, 0, 100),
       summer: document.getElementById('summer_mode').checked ? 1 : 0,
       lkbn: document.getElementById('link_light').checked ? 1 : 0,
+      lten: ltEn ? 1 : 0, lton: ltOn, ltoff: ltOff,
       prio: document.getElementById('prio').value === '2' ? 2 : 1,
       ...sch
     };
