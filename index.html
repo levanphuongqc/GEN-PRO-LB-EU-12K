@@ -773,6 +773,14 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
     </div>
 
     <div class="group">
+      <h3 style="--c:var(--load)">Liên động đèn phòng tắm 1</h3>
+      <div class="row">
+        <div><div class="t">Đèn phòng tắm 1 và Bình nước nóng 1</div><div class="d">Đèn bật thì tắt bình nước nóng 1, đèn tắt thì bật bình nước nóng 1</div></div>
+        <label class="switch"><input type="checkbox" id="link_light" aria-label="Liên động đèn phòng tắm 1" checked><span></span></label>
+      </div>
+    </div>
+
+    <div class="group">
       <h3 style="--c:var(--pv)">Thứ tự ưu tiên bình nước nóng</h3>
       <div class="field col"><label for="prio">Khi điện dư, bình nào được bật trước</label><div class="sel"><select id="prio"><option value="1">Bình nước nóng 1 trước, rồi Bình nước nóng 2</option><option value="2">Bình nước nóng 2 trước, rồi Bình nước nóng 1</option></select></div></div>
       <p class="hint">Bình đứng trước được bật trước và tắt sau cùng. Ngưỡng bật/tắt của từng bình vẫn đặt riêng bên dưới.</p>
@@ -2027,6 +2035,7 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       set('b1_on', data.b1on); set('b1_off', data.b1off); set('b1_soc', data.b1soc);
       set('b2_on', data.b2on); set('b2_off', data.b2off); set('b2_soc', data.b2soc);
       document.getElementById('summer_mode').checked = parseInt(data.summer) === 1;
+      if (data.lkbn !== undefined) document.getElementById('link_light').checked = parseInt(data.lkbn) === 1;
       if (data.prio !== undefined) document.getElementById('prio').value = (parseInt(data.prio) === 2) ? '2' : '1';
       const hm = (m) => { m = parseInt(m); if (isNaN(m) || m < 0 || m > 1439) return ''; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
       if (data.snd !== undefined) document.getElementById('snd_en').checked = parseInt(data.snd) === 1;
@@ -2146,6 +2155,7 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       b2off: nv('b2_off', 0, 0, 20000),
       b2soc: nv('b2_soc', 0, 0, 100),
       summer: document.getElementById('summer_mode').checked ? 1 : 0,
+      lkbn: document.getElementById('link_light').checked ? 1 : 0,
       prio: document.getElementById('prio').value === '2' ? 2 : 1,
       ...sch
     };
