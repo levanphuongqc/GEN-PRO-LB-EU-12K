@@ -787,6 +787,20 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
     </div>
 
     <div class="group">
+      <h3 style="--c:var(--grid)">Liên động đèn phòng tắm 2</h3>
+      <div class="row">
+        <div><div class="t">Đèn phòng tắm 2 và Bình nước nóng 2</div><div class="d">Đèn bật thì tắt bình nước nóng 2, đèn tắt thì bật bình nước nóng 2</div></div>
+        <label class="switch"><input type="checkbox" id="link_light2" aria-label="Liên động đèn phòng tắm 2" checked><span></span></label>
+      </div>
+      <div class="row">
+        <div><div class="t">Hẹn giờ liên động</div><div class="d">Chỉ liên động trong khung giờ này, ngoài khung đèn và bình chạy độc lập</div></div>
+        <label class="switch"><input type="checkbox" id="lt_en2" aria-label="Hẹn giờ liên động đèn phòng tắm 2"><span></span></label>
+      </div>
+      <div class="field"><label for="lt_on2">Giờ bắt đầu</label><div class="num tm"><input type="time" id="lt_on2"></div></div>
+      <div class="field"><label for="lt_off2">Giờ kết thúc</label><div class="num tm"><input type="time" id="lt_off2"></div></div>
+    </div>
+
+    <div class="group">
       <h3 style="--c:var(--pv)">Thứ tự ưu tiên bình nước nóng</h3>
       <div class="field col"><label for="prio">Khi điện dư, bình nào được bật trước</label><div class="sel"><select id="prio"><option value="1">Bình nước nóng 1 trước, rồi Bình nước nóng 2</option><option value="2">Bình nước nóng 2 trước, rồi Bình nước nóng 1</option></select></div></div>
       <p class="hint">Bình đứng trước được bật trước và tắt sau cùng. Ngưỡng bật/tắt của từng bình vẫn đặt riêng bên dưới.</p>
@@ -2042,11 +2056,15 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       set('b2_on', data.b2on); set('b2_off', data.b2off); set('b2_soc', data.b2soc);
       document.getElementById('summer_mode').checked = parseInt(data.summer) === 1;
       if (data.lkbn !== undefined) document.getElementById('link_light').checked = parseInt(data.lkbn) === 1;
+      if (data.lkbn2 !== undefined) document.getElementById('link_light2').checked = parseInt(data.lkbn2) === 1;
       if (data.prio !== undefined) document.getElementById('prio').value = (parseInt(data.prio) === 2) ? '2' : '1';
       const hm = (m) => { m = parseInt(m); if (isNaN(m) || m < 0 || m > 1439) return ''; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
       if (data.lten !== undefined) document.getElementById('lt_en').checked = parseInt(data.lten) === 1;
       if (data.lton !== undefined) document.getElementById('lt_on').value = hm(data.lton);
       if (data.ltoff !== undefined) document.getElementById('lt_off').value = hm(data.ltoff);
+      if (data.lten2 !== undefined) document.getElementById('lt_en2').checked = parseInt(data.lten2) === 1;
+      if (data.lton2 !== undefined) document.getElementById('lt_on2').value = hm(data.lton2);
+      if (data.ltoff2 !== undefined) document.getElementById('lt_off2').value = hm(data.ltoff2);
       if (data.snd !== undefined) document.getElementById('snd_en').checked = parseInt(data.snd) === 1;
       if (data.snda !== undefined) document.getElementById('snd_auto').checked = parseInt(data.snda) === 1;
       if (data.voice !== undefined) document.getElementById('snd_voice').value = (parseInt(data.voice) === 1) ? '1' : '0';
@@ -2157,6 +2175,9 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
     const ltEn = document.getElementById('lt_en').checked;
     const ltOn = tmin('lt_on'), ltOff = tmin('lt_off');
     if (ltEn && (ltOn < 0 || ltOff < 0 || ltOn === ltOff)) { toast('Liên động đèn phòng tắm 1: cần đặt giờ bắt đầu và giờ kết thúc khác nhau'); return; }
+    const ltEn2 = document.getElementById('lt_en2').checked;
+    const ltOn2 = tmin('lt_on2'), ltOff2 = tmin('lt_off2');
+    if (ltEn2 && (ltOn2 < 0 || ltOff2 < 0 || ltOn2 === ltOff2)) { toast('Liên động đèn phòng tắm 2: cần đặt giờ bắt đầu và giờ kết thúc khác nhau'); return; }
     const config = {
       onH: nv('auto_on_h', 7, 0, 23),
       offH: nv('auto_off_h', 18, 0, 23),
@@ -2169,6 +2190,8 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
       summer: document.getElementById('summer_mode').checked ? 1 : 0,
       lkbn: document.getElementById('link_light').checked ? 1 : 0,
       lten: ltEn ? 1 : 0, lton: ltOn, ltoff: ltOff,
+      lkbn2: document.getElementById('link_light2').checked ? 1 : 0,
+      lten2: ltEn2 ? 1 : 0, lton2: ltOn2, ltoff2: ltOff2,
       prio: document.getElementById('prio').value === '2' ? 2 : 1,
       ...sch
     };
