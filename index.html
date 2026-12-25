@@ -775,7 +775,7 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
     <div class="group">
       <h3 style="--c:var(--load)">Liên động đèn phòng tắm 1</h3>
       <div class="row">
-        <div><div class="t">Đèn phòng tắm 1 và Bình nước nóng 1</div><div class="d">Đèn bật thì tắt bình nước nóng 1, đèn tắt thì bật bình nước nóng 1</div></div>
+        <div><div class="t">Đèn phòng tắm 1 và Bình nước nóng 1</div><div class="d">Đèn bật thì tắt và khoá bình nước nóng 1, đèn tắt thì bật lại bình</div></div>
         <label class="switch"><input type="checkbox" id="link_light" aria-label="Liên động đèn phòng tắm 1" checked><span></span></label>
       </div>
       <div class="row">
@@ -789,7 +789,7 @@ body.bg-idle *, body.bg-idle *::before, body.bg-idle *::after,
     <div class="group">
       <h3 style="--c:var(--grid)">Liên động đèn phòng tắm 2</h3>
       <div class="row">
-        <div><div class="t">Đèn phòng tắm 2 và Bình nước nóng 2</div><div class="d">Đèn bật thì tắt bình nước nóng 2, đèn tắt thì bật bình nước nóng 2</div></div>
+        <div><div class="t">Đèn phòng tắm 2 và Bình nước nóng 2</div><div class="d">Đèn bật thì tắt và khoá bình nước nóng 2, đèn tắt thì bật lại bình</div></div>
         <label class="switch"><input type="checkbox" id="link_light2" aria-label="Liên động đèn phòng tắm 2" checked><span></span></label>
       </div>
       <div class="row">
@@ -1061,7 +1061,8 @@ return {toggle:toggle,wifi:wifi,feed:feed,lost:lost,ok:ok,isOn:function(){return
     const d = document.getElementById('d_' + k); if (!d || lastCtl[k] === undefined) return;
     const w = devWhy[k] || [0, 0], on = lastCtl[k];
     let t = on ? 'Đang bật' : 'Đang tắt';
-    if (w[0] === 2) t += ' · theo hẹn giờ'; else if (on && w[0] === 1) t += ' · do Auto'; else if (on && w[0] === 0) t += ' · thủ công';
+    if (w[0] === 3 && !on) t += ' · đã khoá (đèn phòng tắm đang bật)';
+    else if (w[0] === 2) t += ' · theo hẹn giờ'; else if (on && w[0] === 1) t += ' · do Auto'; else if (on && w[0] === 0) t += ' · thủ công';
     if (w[1] > 0) t += ' · Auto tạm dừng ' + Math.ceil(w[1] / 60) + ' phút (vừa bấm tay)';
     d.textContent = t;
   }
@@ -2089,10 +2090,17 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
     if (pill.dataset.ready !== '1') { toast('Chưa có trạng thái thiết bị, thử lại sau giây lát'); return false; }
     return true;
   }
+  // Bình bị khoá khi đèn phòng tắm đang bật (mạch báo Dev1Why/Dev2Why = 3)
+  function lockedByLight(devName) {
+    if (!devWhy[devName] || devWhy[devName][0] !== 3) return false;
+    toast('Đã khoá: đèn phòng tắm đang bật');
+    return true;
+  }
   function toggleLoad(devName) {
     if (!loadGuard(devName)) return;
     const pill = document.getElementById(devName === 'BNNong1' ? 'lb-b1' : 'lb-b2');
     const next = !pill.classList.contains('on');
+    if (next && lockedByLight(devName)) return;
     pill.classList.add('busy');   // chờ Firebase phản hồi; giao diện đổi khi /Controls cập nhật
     database.ref('/Controls/' + devName).set(next).catch(() => { pill.classList.remove('busy'); toast('Không gửi được lệnh. Kiểm tra kết nối.'); });
     setTimeout(() => pill.classList.remove('busy'), 4000);
@@ -2147,6 +2155,7 @@ const SET_TABS = [2, 3, 6, 4, 8];          // Biến tần, Auto, Âm thanh, Tà
 
   function toggleDev(devName) {
     const isChecked = document.getElementById('btn_' + devName).checked;
+    if (isChecked && devName !== 'Auto' && lockedByLight(devName)) { document.getElementById('btn_' + devName).checked = false; return; }
     database.ref('/Controls/' + devName).set(isChecked).catch(() => toast('Không gửi được lệnh. Kiểm tra kết nối.'));
   }
 
