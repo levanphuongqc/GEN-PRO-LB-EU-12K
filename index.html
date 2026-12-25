@@ -1057,7 +1057,18 @@ return {toggle:toggle,wifi:wifi,feed:feed,lost:lost,ok:ok,isOn:function(){return
 </script>
 <script>
   const lastCtl = {}; let devWhy = {};
-  function devNote(k) {   // dòng trạng thái của bình: bật/tắt + lý do + còn khoá thủ công bao lâu
+  function paintLock(k) {   // ô Bình ở tab Sơ đồ hiện KHOÁ, và báo 1 lần khi bình vừa bị khoá
+    const n = k === 'BNNong1' ? 1 : (k === 'BNNong2' ? 2 : 0); if (!n) return;
+    const pill = document.getElementById('lb-b' + n), val = document.getElementById('lb-b' + n + '-v');
+    if (!pill || !val || lastCtl[k] === undefined) return;
+    const lk = !lastCtl[k] && !!devWhy[k] && devWhy[k][0] === 3;
+    val.textContent = lk ? 'KHOÁ' : (lastCtl[k] ? 'BẬT' : 'TẮT');
+    if (lk && pill.dataset.lk !== '1') toast('Bình ' + n + ' đã khoá: đèn phòng tắm đang bật');
+    pill.dataset.lk = lk ? '1' : '';
+  }
+  function devNote(k) {
+    setTimeout(() => paintLock(k), 0);   // chạy sau khi ô Bình đã được cập nhật BẬT/TẮT
+   // dòng trạng thái của bình: bật/tắt + lý do + còn khoá thủ công bao lâu
     const d = document.getElementById('d_' + k); if (!d || lastCtl[k] === undefined) return;
     const w = devWhy[k] || [0, 0], on = lastCtl[k];
     let t = on ? 'Đang bật' : 'Đang tắt';
